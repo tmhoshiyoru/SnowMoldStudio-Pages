@@ -127,6 +127,7 @@ function gallery(){
     const b=card('mold-tile',`${v?'<img loading="lazy" alt="" src="'+thumbnail(name,v)+'">':''}<strong>${name==='圓球'?'標準圓球 Ø56':name}</strong><small>${list.length} 版</small>`,family()===name,()=>choose(v.key));
     b.dataset.shape=name;b.disabled=!v;return b;
   });
+  if(pages)appendPersonalShapes(tiles);
   $('tiles').replaceChildren(...tiles);
   versions();
 }
@@ -345,6 +346,7 @@ async function init(){
     anim=requestAnimationFrame(tick);
   };
   choose('015L');
+  if(pages)startGallery();
 }
 // The shared workbench calls these edition-specific data adapters.
 const pages=true;
@@ -366,6 +368,7 @@ async function openCatalogue(){
   if(!r.ok)throw Error('找不到模型清冊。');
   db=await r.json();
   await setupLibrary();
+  await setupAccess();
 }
 async function hashBytes(bytes){
   const hash=await crypto.subtle.digest('SHA-256',bytes);
@@ -374,7 +377,7 @@ async function hashBytes(bytes){
 async function checkedAsset(asset,signal){
   if(!asset||!/^(models|parts|kits)\/[a-f0-9]{20}\.(json|stl|zip)$/.test(asset.path))
     throw Error('此項目未登錄。');
-  let bytes=personalFiles.get(asset)?.data;
+  let bytes=asset.sealed?await unseal(asset.sealed,unlockKey,signal):personalFiles.get(asset)?.data;
   if(!bytes){
     const r=await fetch('./'+asset.path,{signal,redirect:'error'});
     if(!r.ok)throw Error('無法取得檔案，請重新整理。');
@@ -388,6 +391,12 @@ async function loadSelection(signal){
   const v=variant;
   if(!v.frames.includes(frame.id))throw Error('夾具與半模不相容。');
   const bytes=await checkedAsset(v.model,signal);
+  if(v.guide?.sealed&&!v.guide.localImage){
+    const guide=await unseal(v.guide.sealed,unlockKey,signal);
+    if(await hashBytes(guide)!==v.guide.sha256)throw Error('圖解校驗未通過。');
+    signal.throwIfAborted();
+    v.guide.localImage=URL.createObjectURL(new Blob([guide],{type:'image/png'}));
+  }
   const data=JSON.parse(new TextDecoder().decode(bytes));
   data.previewHash=v.model.sha256;
   return {data,comparison:null};
@@ -402,7 +411,7 @@ async function fetchDownload(part,group,id,v,active){
 const libraryHash='adaecf6a0a64fd1d90797978af6fc7810f6eb891ca1ba05309dc6541f1b6d7d8';
 let personalFiles=new Map();
 const imageSource=a=>personalFiles.get(a)?.url||a.localImage||a.path;
-async function rememberLibrary(action,bytes){
+async function rememberLibrary(action,bytes,id='library'){
   const conn=await new Promise((resolve,reject)=>{
     const req=indexedDB.open('SnowMoldStudio-Personal-015L',1);
     req.onupgradeneeded=()=>req.result.createObjectStore('files');
@@ -413,7 +422,7 @@ async function rememberLibrary(action,bytes){
     return await new Promise((resolve,reject)=>{
       const tx=conn.transaction('files',action==='get'?'readonly':'readwrite');
       const store=tx.objectStore('files');
-      const req=action==='save'?store.put(bytes,'library'):action==='clear'?store.delete('library'):store.get('library');
+      const req=action==='save'?store.put(bytes,id):action==='clear'?store.delete(id):store.get(id);
       tx.oncomplete=()=>resolve(req.result);
       tx.onabort=()=>reject(Error('儲存未完成。'));
     });
@@ -452,7 +461,7 @@ async function setupLibrary(){
     }
   }catch{}
   const box=document.createElement('section');
-  box.className='personal';
+  box.className='personal';box.id='localBackup';
   box.innerHTML=`<div><strong id="libTitle">更多造型</strong>
     <button id="libOpen" class="btn-ghost">載入私人圖庫</button>
     <button id="libClear" class="btn-ghost" hidden>移除圖庫</button></div>
@@ -462,10 +471,11 @@ async function setupLibrary(){
   $('tiles').before(box);
   const file=$('libFile'),open=$('libOpen'),remove=$('libClear'),note=$('libNote');
   function show(active,text){
-    $('libTitle').textContent=active?'私人圖庫 · 6 款':'更多造型';
+    $('libTitle').textContent=active?'離線圖庫 · 6 款':'離線備援';
     $('libOption').hidden=open.hidden=active;
     remove.hidden=!active;
     note.textContent=text;
+    if($('accessPanel'))$('accessPanel').hidden=active;
   }
   const help='選取 .snowpack 檔，僅在此裝置讀取。已有 015L 夾具可只印成對半模。';
   show(false,help);
@@ -515,6 +525,125 @@ async function setupLibrary(){
 }
 function supportsLibrary(){
   return db.variants.some(v=>v.key==='015L')&&!db.variants.some(v=>v.series==='fit');
+}
+// The fragment is consumed locally. Never put it in a query, request, diagnostic or localStorage.
+let launchCode=location.hash.startsWith('#open=')?location.hash.slice(6):'';
+if(launchCode)history.replaceState(null,'',location.pathname+location.search);
+// Choosing the bookmark while this page is already open changes only the fragment.
+window.addEventListener('hashchange',()=>{
+  if(location.hash.startsWith('#open='))location.reload();
+});
+let unlockKey=null,requestedShape=null;
+const shapeNames=['小鴨','小熊','愛心','雪鳥','Ultra Ball','便便'];
+function appendPersonalShapes(tiles){
+  if(!db.access)return;
+  const marks=['🦆','🐻','♥','🐦','◓','💩'];
+  for(const [i,name] of shapeNames.entries()){
+    if(db.variants.some(v=>v.shape===name))continue;
+    const tile=card('mold-tile access-tile',
+      '<span aria-hidden="true">'+marks[i]+'</span><strong>'+name+'</strong><small>私人書籤</small>',
+      false,()=>{
+        requestedShape='fit-'+i;
+        $('entryForm').hidden=false;
+        $('entryHint').textContent='開啟'+name+'及其他五款，請使用私人書籤或輸入開啟碼。';
+        $('entryCode').focus();
+      });
+    tile.dataset.shape=name;
+    tile.title='開啟 '+name+' · 015L';
+    tiles.push(tile);
+  }
+}
+function startGallery(){
+  if(db.access)stepTo(2);
+}
+async function unseal(id,key,signal){
+  if(!key||!db.access.files.includes(id)||!/^[a-f0-9]{64}$/.test(id))throw Error('請使用私人書籤。');
+  const res=await fetch('./sealed/'+id+'.bin',{signal,redirect:'error',credentials:'omit'});
+  if(!res.ok)throw Error('下載中斷，請重新選擇造型。');
+  const bytes=new Uint8Array(await res.arrayBuffer());
+  if(await hashBytes(bytes)!==id)throw Error('檔案不完整，請重新整理。');
+  const decrypted=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.subarray(0,12),
+    additionalData:new TextEncoder().encode('SnowMoldStudio/015L/v1')},key,bytes.subarray(12));
+  const stream=new Blob([decrypted]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return new Response(stream).arrayBuffer();
+}
+async function importAccess(value){
+  const code=value.trim().split('#open=').at(-1);
+  if(!/^[A-Za-z0-9_-]{43}$/.test(code))throw Error('invalid');
+  const bytes=Uint8Array.from(atob(code.replaceAll('-','+').replaceAll('_','/')+'='),c=>c.charCodeAt(0));
+  return crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['decrypt']);
+}
+async function reveal(key){
+  const raw=await unseal(db.access.index,key);
+  const variants=JSON.parse(new TextDecoder().decode(raw));
+  if(variants.length!==6||variants.some((v,i)=>v.key!=='fit-'+i||v.frames[0]!=='015L'||v.shape!==shapeNames[i]))
+    throw Error('圖庫不相容。');
+  if(unlockKey||personalFiles.size)throw Error('已開啟');
+  for(const v of variants){
+    v.thumb.localImage='data:image/png;base64,'+v.icon;
+    delete v.icon;
+  }
+  unlockKey=key;
+  db.variants.push(...variants);
+  $('localBackup').hidden=true;
+  $('entryForm').hidden=$('entryAsk').hidden=true;
+  $('entryLock').hidden=$('entryRemember').hidden=false;
+  $('entryTitle').textContent='七款造型已開啟';
+  $('entryHint').textContent='沿用 015L，換造型只需列印一對半模。';
+}
+async function setupAccess(){
+  const backup=$('localBackup');
+  if(!db.access||!backup)return;
+  const panel=document.createElement('section');
+  panel.id='accessPanel';panel.className='personal';
+  panel.innerHTML=`<div><strong id="entryTitle">七款造型</strong>
+    <button id="entryAsk">開啟六款</button>
+    <button id="entryRemember" hidden>記住此裝置</button><button id="entryLock" hidden>鎖定</button></div>
+    <p id="entryHint" role="status">圓球可直接下載。其他造型可用私人書籤一次開啟。</p>
+    <div id="entryForm" hidden><input id="entryCode" type="password" autocomplete="off" spellcheck="false"
+      aria-label="私人開啟碼" placeholder="貼上開啟碼或私人連結"><button id="entryGo">開啟</button></div>`;
+  backup.before(panel);
+  $('versions').after(backup);
+  const hint=$('entryHint'),input=$('entryCode'),remember=$('entryRemember');
+  $('entryAsk').onclick=()=>{
+    $('entryForm').hidden=!$('entryForm').hidden;
+    if(!$('entryForm').hidden)input.focus();
+  };
+  $('entryGo').onclick=async()=>{
+    const value=input.value;
+    input.value='';$('entryGo').disabled=true;backup.inert=true;
+    try{
+      await reveal(await importAccess(value));
+      choose(requestedShape||'fit-0','snow');
+      requestedShape=null;
+    }catch{hint.textContent='無法開啟，請檢查開啟碼和網路。圓球與離線備援仍可使用。'}
+    finally{$('entryGo').disabled=false;backup.inert=false}
+  };
+  input.onkeydown=e=>{if(e.key==='Enter')$('entryGo').click()};
+  remember.onclick=async()=>{
+    if(!confirm('只在私人電腦使用。這個瀏覽器可直接開啟六款，按「鎖定」可清除記憶。'))return;
+    try{
+      await rememberLibrary('save',unlockKey,'key');
+      remember.hidden=true;
+      hint.textContent='此瀏覽器會自動開啟七款。共用前請鎖定。';
+    }catch{hint.textContent='無法儲存，請保留私人書籤。'}
+  };
+  $('entryLock').onclick=async()=>{
+    try{await rememberLibrary('clear',null,'key')}
+    catch{if(remember.hidden){hint.textContent='無法清除，請清除此網站的瀏覽資料。';return}}
+    location.replace(location.pathname);
+  };
+  if(personalFiles.size){panel.hidden=true;launchCode='';return}
+  const supplied=!!launchCode;
+  try{
+    const key=supplied?await importAccess(launchCode):await rememberLibrary('get',null,'key');
+    if(key){
+      await reveal(key);
+      if(!supplied)remember.hidden=true;
+    }
+  }catch{
+    if(supplied)hint.textContent='私人書籤無效或連線中斷。請重新開啟書籤，或使用備援。';
+  }finally{launchCode=''}
 }
 
 init().catch(e=>hint(e.message+bootError));

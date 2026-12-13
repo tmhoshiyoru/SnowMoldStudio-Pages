@@ -47,6 +47,20 @@ for(const v of db.variants){
   for(const id of groups)check(v.downloads[id],'kits','zip');
   for(const id of parts)check(v.downloads[id],'parts','stl');
 }
+if(db.access){
+  assert.deepEqual([...seen].sort(),['001','004','005','007','008A','009B','011S','011T','012S','012T','013L','015L']);
+  const {index,files}=db.access;
+  assert(files.includes(index)&&new Set(files).size===files.length&&files.length===52);
+  const ivs=new Set();
+  for(const h of files){
+    assert(/^[a-f0-9]{64}$/.test(h));
+    const p='site/sealed/'+h+'.bin';
+    assert.equal(release.files[p],h);
+    const b=fs.readFileSync(p),iv=b.subarray(0,12).toString('hex');
+    assert(b.length>28&&!ivs.has(iv));ivs.add(iv);
+    allowed.add(p);
+  }
+}
 for(const id of frames)assert(seen.has(id),id);
 assert(seen.has('015L'));
 assert.deepEqual([...actual].sort(),[...allowed].sort(),'Unexpected or missing release files');
