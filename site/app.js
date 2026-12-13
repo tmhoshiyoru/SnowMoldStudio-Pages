@@ -350,8 +350,8 @@ async function init(){
 const pages=true;
 const offline=()=>location.protocol==='file:';
 const bootError=' 請重新整理並確認網站資源完整。';
-const thumbnail=(name,v)=>(name==='圓球'?byKey('015L'):v).thumb.path;
-const guideUrl=v=>v.guide.path;
+const thumbnail=(name,v)=>imageSource((name==='圓球'?byKey('015L'):v).thumb);
+const guideUrl=v=>imageSource(v.guide);
 function reflectInputs(){}
 function measurements(){}
 function studyPanel(){}
@@ -365,15 +365,22 @@ async function openCatalogue(){
   const r=await fetch('./catalog.json',{cache:'no-cache'});
   if(!r.ok)throw Error('找不到模型清冊。');
   db=await r.json();
+  await setupLibrary();
+}
+async function hashBytes(bytes){
+  const hash=await crypto.subtle.digest('SHA-256',bytes);
+  return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
 }
 async function checkedAsset(asset,signal){
   if(!asset||!/^(models|parts|kits)\/[a-f0-9]{20}\.(json|stl|zip)$/.test(asset.path))
     throw Error('此項目未登錄。');
-  const r=await fetch('./'+asset.path,{signal,redirect:'error'});
-  if(!r.ok)throw Error('無法取得檔案，請重新整理。');
-  const bytes=await r.arrayBuffer();
-  const hash=await crypto.subtle.digest('SHA-256',bytes);
-  const hex=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
+  let bytes=personalFiles.get(asset)?.data;
+  if(!bytes){
+    const r=await fetch('./'+asset.path,{signal,redirect:'error'});
+    if(!r.ok)throw Error('無法取得檔案，請重新整理。');
+    bytes=await r.arrayBuffer();
+  }
+  const hex=await hashBytes(bytes);
   if(bytes.byteLength!==asset.bytes||hex!==asset.sha256)throw Error('內容與清冊不同，已停止載入。');
   return bytes;
 }
@@ -390,6 +397,124 @@ async function fetchDownload(part,group,id,v,active){
      (part&&!Object.hasOwn(pieces,part)))throw Error('版本或夾具不符，無法下載。');
   const data=await checkedAsset(v.downloads?.[part||group]);
   return new Blob([data],{type:part?'model/stl':'application/zip'});
+}
+// Personal model data stays on the device. Verify the entire file before parsing any UI fields.
+const libraryHash='adaecf6a0a64fd1d90797978af6fc7810f6eb891ca1ba05309dc6541f1b6d7d8';
+let personalFiles=new Map();
+const imageSource=a=>personalFiles.get(a)?.url||a.localImage||a.path;
+async function rememberLibrary(action,bytes){
+  const conn=await new Promise((resolve,reject)=>{
+    const req=indexedDB.open('SnowMoldStudio-Personal-015L',1);
+    req.onupgradeneeded=()=>req.result.createObjectStore('files');
+    req.onsuccess=()=>resolve(req.result);
+    req.onerror=req.onblocked=()=>reject(Error('無法使用此瀏覽器的儲存空間。'));
+  });
+  try{
+    return await new Promise((resolve,reject)=>{
+      const tx=conn.transaction('files',action==='get'?'readonly':'readwrite');
+      const store=tx.objectStore('files');
+      const req=action==='save'?store.put(bytes,'library'):action==='clear'?store.delete('library'):store.get('library');
+      tx.oncomplete=()=>resolve(req.result);
+      tx.onabort=()=>reject(Error('儲存未完成。'));
+    });
+  }finally{conn.close()}
+}
+async function mountLibrary(bytes){
+  if(bytes?.byteLength!==50924295||await hashBytes(bytes)!==libraryHash)
+    throw Error('檔案不符或不完整，請選取原始的 015L 私人圖庫。');
+  const start=12+new DataView(bytes).getUint32(8,true);
+  const {variants,offsets}=JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,12,start-12)));
+  const files=new Map();
+  for(const v of variants){
+    if(byKey(v.key)||v.frames[0]!=='015L'||v.series!=='fit')throw Error('圖庫版本不相容。');
+    for(const entry of [v.model,v.thumb,v.guide,...Object.values(v.downloads)]){
+      const data=new Uint8Array(bytes,start+offsets[entry.path],entry.bytes);
+      files.set(entry,{data});
+    }
+  }
+  for(const v of variants)for(const img of [v.thumb,v.guide]){
+    const file=files.get(img);
+    file.url=URL.createObjectURL(new Blob([file.data],{type:'image/png'}));
+  }
+  personalFiles=files;
+  db.variants.push(...variants);
+}
+async function setupLibrary(){
+  if(!supportsLibrary())return;
+  // The gallery rebuilds its tiles on each selection. Keep the public thumbnail available offline.
+  const ball=byKey('015L').thumb;
+  try{
+    const r=await fetch('./'+ball.path,{redirect:'error'});
+    if(r.ok){
+      const bytes=await r.arrayBuffer();
+      if(await hashBytes(bytes)===ball.sha256)
+        ball.localImage=URL.createObjectURL(new Blob([bytes],{type:'image/png'}));
+    }
+  }catch{}
+  const box=document.createElement('section');
+  box.className='personal';
+  box.innerHTML=`<div><strong id="libTitle">更多造型</strong>
+    <button id="libOpen" class="btn-ghost">載入私人圖庫</button>
+    <button id="libClear" class="btn-ghost" hidden>移除圖庫</button></div>
+    <p id="libNote" role="status"></p>
+    <label id="libOption"><input type="checkbox" id="libPersist"> 在這個瀏覽器記住圖庫（限私人裝置）</label>
+    <input type="file" id="libFile" accept=".snowpack" hidden>`;
+  $('tiles').before(box);
+  const file=$('libFile'),open=$('libOpen'),remove=$('libClear'),note=$('libNote');
+  function show(active,text){
+    $('libTitle').textContent=active?'私人圖庫 · 6 款':'更多造型';
+    $('libOption').hidden=open.hidden=active;
+    remove.hidden=!active;
+    note.textContent=text;
+  }
+  const help='選取 .snowpack 檔，僅在此裝置讀取。已有 015L 夾具可只印成對半模。';
+  show(false,help);
+  open.onclick=()=>file.click();
+  file.onchange=async()=>{
+    const chosen=file.files[0];
+    if(!chosen)return;
+    file.value='';
+    open.disabled=true;
+    const save=$('libPersist').checked;
+    note.textContent='正在核對私人圖庫…';
+    try{
+      if(chosen.size!==50924295)throw Error('檔案大小不符，請選取完整的 015L 私人圖庫。');
+      const bytes=await chosen.arrayBuffer();
+      await mountLibrary(bytes);
+      let msg='僅此分頁有效。';
+      if(save){
+        try{await rememberLibrary('save',bytes);msg='已儲存在這個瀏覽器。'}
+        catch{msg='無法儲存，僅此分頁有效。'}
+      }
+      show(true,msg+'選擇新造型後預設只下載半模。');
+      if(step===2)gallery();
+    }catch(e){note.textContent=e.message}
+    finally{open.disabled=false}
+  };
+  remove.onclick=async()=>{
+    if(!confirm('從此瀏覽器移除私人圖庫？原始檔案會保留。'))return;
+    remove.disabled=true;
+    let message=help;
+    try{await rememberLibrary('clear')}
+    catch{message='已移除此分頁的圖庫。無法確認瀏覽器儲存狀態，請清除此網站資料。'}
+    for(const f of personalFiles.values())if(f.url)URL.revokeObjectURL(f.url);
+    db.variants=db.variants.filter(v=>!personalFiles.has(v.model));
+    personalFiles.clear();
+    $('libPersist').checked=false;
+    show(false,message);
+    remove.disabled=false;
+    choose('015L','all');
+  };
+  try{
+    const saved=await rememberLibrary('get');
+    if(saved){
+      await mountLibrary(saved);
+      show(true,'已從這個瀏覽器載入。選擇新造型後預設只下載半模。');
+    }
+  }catch{note.textContent='未能讀取已儲存的圖庫。'+help}
+}
+function supportsLibrary(){
+  return db.variants.some(v=>v.key==='015L')&&!db.variants.some(v=>v.series==='fit');
 }
 
 init().catch(e=>hint(e.message+bootError));
