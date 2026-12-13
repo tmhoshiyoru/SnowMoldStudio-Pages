@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<link rel="icon" href="data:,">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Snow Mold Studio · 雪球夾工作室</title>
+<link rel="stylesheet" href="studio.css?v=2e882ea40e28">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><div class="brand-mark" aria-hidden="true">❄</div>Snow Mold Studio</div>
+  <span class="pill-tag">模型圖庫</span>
+  <div class="spacer"></div>
+  <button class="btn-ghost" id="btnGuide"><svg viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>組裝與列印</button>
+  <button class="btn-primary" id="btnQuickExport"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>匯出 STL</button>
+</header>
+<div id="offline" hidden>請從 HTTPS 網站開啟此圖庫。</div>
+<div class="workspace">
+ <aside class="sidebar">
+  <nav class="step-tabs" aria-label="工作步驟">
+    <button class="step-tab active" data-step="1"><span class="num">1</span>夾具</button>
+    <button class="step-tab" data-step="2"><span class="num">2</span>模具圖庫</button>
+    <button class="step-tab" data-step="3"><span class="num">3</span>匯出</button>
+  </nav>
+  <div class="panel-scroll">
+   <div id="step-1">
+    <div class="section-title">選擇夾具架構<span id="count"></span></div>
+    <div class="card-list" id="fixtureList"></div>
+    <div class="compat-box info" id="compatBox"></div>
+   </div>
+   <div id="step-2" hidden>
+    
+    <div id="presetPanel">
+     <div class="section-title">選擇造型<span>連同原配夾具預覽</span></div>
+     <div id="tiles" class="mold-grid"></div>
+     
+     <select id="jump" aria-label="切換版本與原配夾具"></select>
+     <div class="compat-box info" id="wallInfo" hidden></div>
+     <div class="compat-box info" id="pairInfo"></div>
+     
+     <div class="section-title">版本與原配夾具<span id="variantCount"></span></div>
+     <div id="versions" class="card-list"></div>
+    </div>
+    
+   </div>
+   <div id="step-3" hidden>
+    <div class="section-title">匯出內容<span id="exportState"></span></div>
+    <h3 id="exportTitle"></h3>
+    <div id="exportInfo" class="compat-box info"></div>
+    <div id="kits"></div>
+    <button id="download" class="btn-primary wide">下載 STL 壓縮包</button>
+    <section id="singleParts" hidden>
+     <div class="section-title">個別零件<span>單件 STL · mm</span></div>
+     <div id="partButtons"></div>
+     <p>保留原方向，100% 匯入。列印設定請看「組裝與列印」。</p>
+    </section>
+   </div>
+  </div>
+  <div class="sidebar-foot"><span id="footLabel"></span><button id="btnNextStep" class="btn-ghost">下一步 →</button></div>
+ </aside>
+  <section class="stage">
+    <div class="stage-dots"></div>
+    <canvas id="viewport" aria-label="工程模型，拖曳旋轉，右鍵平移"></canvas>
+
+    <div class="float-card view-modes" id="viewModes">
+      <button class="active" data-mode="all">組裝</button>
+      <button data-mode="explode">爆炸圖</button>
+      <button data-mode="cups">雙模</button><button data-mode="cut">剖面</button>
+      <button data-mode="snow">成品</button>
+      <button data-mode="original" hidden>適配前</button>
+    </div>
+
+    <div id="quadLabels" hidden><span>3MF · 原腔</span><span>010 · 適配</span><span>016 · 薄壁</span><span>018 · 直接適配</span></div>
+    <div id="abLabels" hidden><span>原版</span><span>薄壁候選</span></div>
+    <div class="float-card part-legend" id="partLegend"></div>
+
+    <div class="float-card status-chip">
+      <i class="status-dot" id="statusDot"></i>
+      <span id="statusText" aria-live="polite">載入中</span>
+    </div>
+
+    <div class="touch-hint">單指旋轉 · 雙指平移與縮放</div>
+    <div id="notice" role="status" hidden></div>
+    <div class="float-card cam-tools">
+      <button data-view="iso" title="等角視角">等</button>
+      <button data-view="front" title="正視">正</button>
+      <button data-view="side" title="側視">側</button>
+      <button data-view="top" title="俯視">俯</button>
+      <button id="shade" title="顯示原始三角面光照" hidden>面</button>
+      <button id="zoomIn" title="放大">＋</button>
+      <button id="zoomOut" title="縮小">−</button>
+      <button id="resetCam" title="重設視角">⟲</button>
+    </div>
+
+    <div class="float-card stage-meta">
+      <strong id="metaTitle">正在讀取模型</strong>
+      <span id="metaHint">拖曳旋轉 · 右鍵平移 · 滾輪縮放</span>
+    </div>
+
+    <div class="float-card motion-bar" id="motionBar">
+      <button class="play-btn" id="btnPlay" title="播放開合動畫">▶</button>
+      <button class="btn-ghost" style="padding:4px 8px;font-size:12px" id="btnClose">閉合</button>
+      <input type="range" aria-label="單臂開角" id="rngAngle" min="0" max="30" step="0.5" value="15">
+      <button class="btn-ghost" style="padding:4px 8px;font-size:12px" id="btnOpen">全開</button>
+      <span class="deg" id="valAngle">15°</span>
+    </div>
+  </section>
+</div>
+
+
+<dialog id="guideModal">
+ <div class="modal-head"><h3 id="guideTitle">組裝與列印</h3><button id="closeGuide" class="btn-ghost">✕ 關閉</button></div>
+ <div class="modal-body" id="guideBody"></div>
+</dialog>
+<div id="toast" class="toast" role="status"></div>
+<script src="workbench.js?v=b273fe8c8f17"></script>
+<script src="app.js?v=6878619ed372"></script>
+</body>
+</html>
