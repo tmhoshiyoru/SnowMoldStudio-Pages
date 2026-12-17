@@ -289,6 +289,13 @@ details{margin:12px 0}summary{cursor:pointer;font-weight:600;color:var(--brand)}
 #partButtons button:hover{background:#d4edf5}
 #partButtons button:after{content:"↓";font-size:16px}
 #singleParts p{color:var(--muted);font-size:12px;line-height:1.6}
+#quickTools{padding:14px 16px;margin-bottom:16px;border:1px solid #bcdde7;border-radius:16px;background:linear-gradient(125deg,#f9fdff,#eaf6fb);font-size:13px;color:#235573;line-height:1.55}
+#quickTools p{margin:5px 0 0;font-variant-numeric:tabular-nums}
+#quickOld{color:#49687d}
+#quickRisk{color:#975018}
+.quickRow{display:flex;gap:8px;margin:10px 0}
+.quickRow button{flex:1;justify-content:center;padding:8px 5px}
+#quickMotion input{display:block;width:100%;margin:9px 0;accent-color:#138998}
 
 .personal{margin:0 0 14px;padding:10px 13px;border-radius:14px;background:var(--brand-soft);font-size:12px;line-height:1.6;color:var(--ink)}
 .personal div,.personal label{display:flex;align-items:center;gap:6px}
@@ -306,3 +313,7 @@ details{margin:12px 0}summary{cursor:pointer;font-weight:600;color:var(--brand)}
 .access-tile span{display:grid;place-items:center;height:56px;font-size:31px;color:var(--brand)}
 .access-tile small:before{content:"◇ ";color:var(--brand)}
 #localBackup{margin:16px 0}
+#seriesSwitch{margin:0 0 12px}
+#seriesSwitch .active{color:white;background:#126887;border-color:#126887}
+#seriesSwitch button{font-size:13px}
+#quickTools select{border:1px solid #bbd9e4;border-radius:8px;padding:5px;color:inherit;background:white}

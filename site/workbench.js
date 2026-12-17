@@ -13,11 +13,23 @@ function createViewer(canvas){
   compile(gl.VERTEX_SHADER,`layout(location=0) in vec3 pos;
     layout(location=1) in vec3 normal;
     out vec3 surface;
+    uniform vec2 release;
+    uniform bool shortRail;
     uniform vec3 center, shift; uniform vec4 plane;
     uniform vec2 scale, pan, hinge, yaw, pitch;
     out vec3 p;out float seam;
     void main(){
       vec3 a=pos+shift;
+      float t=clamp((13.-pos.z)/26.35,0.,1.);
+      if(shortRail && release.x>0.){
+        // Same sectional rotation and shortening as integrated.flex, thumb at X100.
+        float s=max(0.,pos.x-44.),u=min(56.,s),k=1.82*release.x/(32.5*32.5*135.5);
+        float theta=atan(3.*k*u*(112.-u)),off=pos.y-43.475;
+        float contraction=4.5*k*k*u*u*u*(4.*56.*56./3.-56.*u+u*u/5.);
+        a.x-=contraction+off*sin(theta)+(s-u)*(1.-cos(theta));
+        a.y+=k*u*u*(168.-u)+(s-u)*sin(theta)+off*(cos(theta)-1.);
+      }else a.y+=release.x*2.55*t*t*(108.-26.35*t)/81.65;
+      a.yz*=release.y;
       vec3 v=vec3(a.x*hinge.x-a.y*hinge.y,a.x*hinge.y+a.y*hinge.x,a.z)-center;
       float y=v.x*yaw.y+v.y*yaw.x;
       p=vec3(v.x*yaw.x-v.y*yaw.y,v.z*pitch.x+y*pitch.y,v.z*pitch.y-y*pitch.x);
@@ -45,8 +57,8 @@ function createViewer(canvas){
   gl.linkProgram(program);
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
   gl.useProgram(program);gl.enable(gl.DEPTH_TEST);
-  const uni=Object.fromEntries('plane center shift scale pan hinge yaw pitch paint showLine'.split(' ').map(k=>[k,gl.getUniformLocation(program,k)]));
-  const palette={arm:[.12,.40,.57],cup:[.22,.75,.77],pin:[1,.70,.26],clip:[1,.39,.27],snow:[.65,.84,.95],
+  const uni=Object.fromEntries('shortRail release plane center shift scale pan hinge yaw pitch paint showLine'.split(' ').map(k=>[k,gl.getUniformLocation(program,k)]));
+  const palette={shoe:[.32,.43,.66],gate:[1,.56,.16],now:[.22,.75,.77],then:[.22,.75,.77],arm:[.12,.40,.57],cup:[.22,.75,.77],pin:[1,.70,.26],clip:[1,.39,.27],snow:[.65,.84,.95],
     1:[1,.52,.14],2:[.94,.20,.31],4:[.6,.35,.89],8:[.61,.48,.12]};
   const rad=Math.PI/180,clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
   const cam={yaw:-.41,pitch:.87,x:0,y:0,zoom:1},goal={...cam};
@@ -76,8 +88,10 @@ function createViewer(canvas){
     }
     return out;
   }
+  let change=null,backup=null;
   let dual=false,quad=false,detail=false,smoothLight=true;
   function load(data,id,comparison=null,closeUp=false,plane=[0,1,0,0]){
+    if(backup){Object.assign(cam,backup);Object.assign(goal,backup);backup=change=null}
     gl.uniform4fv(uni.plane,plane);
     detail=closeUp;
     dual=!!comparison;quad=comparison?.length===4;canvas.dataset.ready='false';
@@ -119,6 +133,7 @@ function createViewer(canvas){
     if(mode!=='explode')return [0,0,0];
     const s=o.sign;
     if(frame==='015L'||frame==='013L')return {arm:[0,0,s*12],cup:[0,0,s*34],pivot:[0,0,-47],clip:[0,-20,45]}[o.type];
+    if(['022Q','023D','024D'].includes(frame))return {arm:[0,0,s*12],shoe:[0,0,s*34],cup:[45,0,-s*43],pivot:[0,0,-55],clip:[0,-20,54]}[o.type]||[0,0,0];
     const newer=/^01[12]/.test(frame);
     return {pivot:[0,0,-55],keeper:[0,0,65],washer:[0,0,32],axle:[0,0,60],arm:[0,0,s*16],
       cup:[newer?32:44,0,s*16],bolt:newer?[32,0,-26*s]:[0,46*s,16*s],
@@ -127,8 +142,8 @@ function createViewer(canvas){
   function fit(){
     const lo=[Infinity,Infinity,Infinity],hi=lo.map(n=>-n);
     for(const o of models){
-      o.visible=['snow','original'].includes(mode)?o.type===mode:!['snow','original'].includes(o.type)&&
-        (mode!=='cups'||o.type==='cup')&&(o.type!=='cup'||o.key.endsWith('Cut')===(mode==='cut'));
+      o.visible=o.type!=='next'&&(['snow','original'].includes(mode)?o.type===mode:!['snow','original'].includes(o.type)&&
+        (mode!=='cups'||o.type==='cup')&&(o.type!=='cup'||o.key.endsWith('Cut')===(mode==='cut')));
       if(!o.visible)continue;
       o.shift=shift(o);
       for(let i=0;i<3;i++){
@@ -155,9 +170,13 @@ function createViewer(canvas){
     if(canvas.width!==Math.round(fullWidth*d)||canvas.height!==Math.round(canvas.clientHeight*d)){canvas.width=Math.round(fullWidth*d);canvas.height=Math.round(canvas.clientHeight*d)}
     gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     if(!box)return;
+    const shortRail=frame==='024D';
+    gl.uniform1i(uni.shortRail,shortRail);
+    if(change)box=shortRail?{center:[68,21,24*change.side],span:[116,116,116]}:{center:[60,21,-21*change.side],span:[123,123,123]};
     const [x,y,z]=box.span,full=['snow','original','cups'].includes(mode)||frame==='007';
     const size=full?Math.max(x,y,z):Math.max(x,y);
-    const factor=(quad?Math.min(w-34,h-69)*.94/size:Math.min((w-66)*.88/size,(h-110)*.90/(full?size:Math.max(.79*x,y,z))))*cam.zoom;
+    const margin=['022Q','023D','024D'].includes(frame)&&dual ? .82 : 1;
+    const factor=(quad?Math.min(w-34,h-69)*.94/size:Math.min((w-66)*.88/size,(h-110)*.90/(full?size:Math.max(.79*x,y,z))))*cam.zoom*margin;
     gl.uniform3fv(uni.center,box.center);
     gl.uniform2f(uni.pan,2*cam.x/w,-2*cam.y/h);
     gl.uniform2f(uni.scale,2*factor/w,2*factor/h);
@@ -165,7 +184,11 @@ function createViewer(canvas){
     gl.uniform1i(uni.showLine,mode==='snow'&&!quad);
     gl.enableVertexAttribArray(0);
     for(const o of models){
-      if(!o.visible)continue;
+      if(change){
+        if(['now','then'].includes(o.type)&&(o.sign!==change.side||change.replace!==(o.type==='then')))continue;
+        o.shift=!o.sign?[0,0,0]:shortRail?[0,-change.lift,change.rise]:[0,0,-change.distance];
+      }else if(!o.visible)continue;
+      gl.uniform2f(uni.release,change&&o.type==='gate'?change.pull:0,change?.side??1);
       if(dual){
         const vw=Math.floor(canvas.width/2),vh=Math.floor(canvas.height/(quad?2:1));
         gl.viewport((o.side%2)*vw,quad&&o.side<2?vh:0,vw,vh);
@@ -173,7 +196,7 @@ function createViewer(canvas){
       if(o.normals&&smoothLight&&!detail){
         gl.enableVertexAttribArray(1);gl.bindBuffer(gl.ARRAY_BUFFER,o.normals);gl.vertexAttribPointer(1,3,gl.FLOAT,false,0,0);
       }else{gl.disableVertexAttribArray(1);gl.vertexAttrib3f(1,0,0,0)}
-      const a=angle*rad*o.sign;
+      const a=change?0:angle*rad*o.sign;
       gl.uniform2f(uni.hinge,Math.cos(a),Math.sin(a));gl.uniform3fv(uni.shift,o.shift);
       gl.bindBuffer(gl.ARRAY_BUFFER,o.buffer);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
       for(const g of o.groups){
@@ -238,5 +261,12 @@ function createViewer(canvas){
   };
   canvas.ondblclick=()=>reset();
   new ResizeObserver(schedule).observe(canvas);
-  return {load,reset,scale,smooth(on){smoothLight=on;schedule()},mode(m){mode=m;fit()},angle(a){angle=a;schedule()}};
+  function swap(state){
+    if(!backup){
+      backup={...goal};
+      Object.assign(cam,{yaw:-Math.PI/2-(frame==='024D' ? .19:.085),pitch:.065,x:0,y:0,zoom:1});Object.assign(goal,cam);
+    }
+    change=state;schedule();
+  }
+  return {load,reset,scale,swap,smooth(on){smoothLight=on;schedule()},mode(m){mode=m;fit()},angle(a){angle=a;schedule()}};
 }

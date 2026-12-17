@@ -4,7 +4,8 @@ const defaults={length:68,grip:'normal',section:'standard',fit:'normal',size:56,
 let cfg={...defaults,wall:3},file=null,custom=false,db,frame,variant,viewer,result;
 let step=1,mode='all',anim=0,serial=0,downloadKind,timer,controller,debounce;
 const tones={'外觀核准':'ok','工程待驗':'warn','工程通過':'ok','待修正':'warn','首次列印候選':'ok','外觀待審':'purple','工程候選':'warn','歷史研究':'muted','歷史退件':'muted'};
-const groupName={travel8:'旅行八件套',standard6:'標準六件套',fixture:'僅夾具與扣件',molds:'僅成對半模',kit:'完整研究套件'};
+const groupName={both:'雙模全套含備品',fitted:'所選造型八件套',spares:'維修備品',travel8:'旅行八件套',standard6:'標準六件套',fixture:'僅夾具與扣件',molds:'僅成對半模',kit:'完整研究套件'};
+const quickFrame=id=>['022Q','023D','024D'].includes(id);
 const byId=id=>db.frames.find(f=>f.id===id);
 const byKey=k=>db.variants.find(v=>v.key===k);
 const family=()=>variant.shape;
@@ -39,7 +40,7 @@ function fixtures(){
   $('fixtureList').replaceChildren(...db.frames.map(f=>{
     const m=f.metrics;
     const el=card('choice-card',`<div class="choice-head"><span class="choice-name"><small>${f.id}</small>${f.name}</span>${badge(f.stage)}</div>
-    <div class="choice-meta">${m.qty} 件 · ${m.grams.toFixed(2)} g · ${f.id==='007'?'單件':m.box_mm[0].toFixed(1)+' mm 長 · 球模基準'}</div>
+    <div class="choice-meta">${m.qty} 件 · ${quickFrame(f.id)?'約 ':''}${m.grams.toFixed(2)} g · ${f.id==='007'?'單件':m.box_mm[0].toFixed(1)+' mm 長 · 球模基準'}</div>
     <div class="pros-cons"><div><b class="dot-pro">＋</b>${f.id==='015L'?'單銷單卡，旅行套另備一銷一卡':f.pro}</div>
     <div><b class="dot-con">△</b>${f.id==='015L'?'重偏載可能鬆口，請勿夾硬冰':f.con}</div></div>`,f.id===frame.id,()=>chooseFrame(f.id));
     el.dataset.frame=f.id;return el;
@@ -123,7 +124,7 @@ function gallery(){
   const shapes=['圓球','小鴨','小熊','愛心','雪鳥','Ultra Ball','便便'].filter(name=>db.variants.some(v=>v.shape===name));
   const tiles=shapes.map(name=>{
     const list=db.variants.filter(v=>v.shape===name);
-    const v=list.find(x=>x.available&&x===variant)||list.find(x=>x.available&&x.series==='fit')||list.find(x=>x.available&&x.series==='direct')||list.find(x=>x.available&&x.frames.includes(frame.id))||list.find(x=>x.available);
+    const v=list.find(x=>x.available&&x===variant)||(quickFrame(frame.id)&&list.find(x=>x.available&&x.frames.includes(frame.id)))||list.find(x=>x.available&&x.series==='fit')||list.find(x=>x.available&&x.series==='direct')||list.find(x=>x.available&&x.frames.includes(frame.id))||list.find(x=>x.available);
     const b=card('mold-tile',`${v?'<img loading="lazy" alt="" src="'+thumbnail(name,v)+'">':''}<strong>${name==='圓球'?'標準圓球 Ø56':name}</strong><small>${list.length} 版</small>`,family()===name,()=>choose(v.key));
     b.dataset.shape=name;b.disabled=!v;return b;
   });
@@ -133,7 +134,7 @@ function gallery(){
 }
 function status(){
   const look=custom?'':appearance(variant);
-  const title=!result?'讀取中':pages&&variant.key==='015L'?'首次列印候選':pages&&!variant.export.length?variant.engineering+' · 僅預覽':!result.ok?'幾何需調整':custom?'幾何檢查通過':birdPair?'雪鳥 · 同比例比較':variant.series==='fit'?look+' · '+variant.engineering:quadKey?'四版保真比較':variant.series==='direct'?(mode==='original'?'原始檔 · 僅檢視':'旋轉受阻 · 僅預覽'):comparing?'原版與薄壁比較':look||variant.engineering;
+  const title=!result?'讀取中':frame.id==='023D'?'解鎖干涉 · 研究參考':quickFrame(frame.id)?'工程試印 · 未實印':pages&&variant.key==='015L'?'首次列印候選':pages&&!variant.export.length?variant.engineering+' · 僅預覽':!result.ok?'幾何需調整':custom?'幾何檢查通過':birdPair?'雪鳥 · 同比例比較':variant.series==='fit'?look+' · '+variant.engineering:quadKey?'四版保真比較':variant.series==='direct'?(mode==='original'?'原始檔 · 僅檢視':'旋轉受阻 · 僅預覽'):comparing?'原版與薄壁比較':look||variant.engineering;
   const tone=!result?'muted':pages&&variant.series==='fit'?'warn':!result.ok?'warn':tones[title]||'muted';
   $('statusText').textContent=(variant.series==='direct'&&(quadKey||mode==='original')?'':frame.id+' · ')+title;
   $('statusText').parentElement.className='float-card status-chip '+tone;
@@ -149,6 +150,7 @@ function stepTo(n){
   if(n===1){const b=$('fixtureList').querySelector('.selected');if(b)panel.scrollTop=b.offsetTop-$('fixtureList').offsetTop}
   if(n===2&&!custom)gallery();
   if(n===3)exportsPanel();
+  if(quickFrame(frame.id)){if(n===3)finishQuick();panel.scrollTop=0}
 }
 function reflect(){
   reflectInputs();
@@ -171,12 +173,14 @@ function angle(a){
   $('valAngle').textContent=v+'°';viewer.angle(v);
 }
 function view(m){
+  finishQuick();
   stop();mode=m;pressed('[data-mode]',b=>b.dataset.mode===m);
   $('motionBar').hidden=['snow','original'].includes(m)||!result||frame.id==='007';
   $('metaHint').textContent=m==='original'?'適配前輪廓 · 僅供比對':m==='snow'?'深藍線為分模位置 · 雙擊重設視角':'拖曳旋轉 · 右鍵平移 · 滾輪縮放';
   const labels=m==='original'?[['#86adc3',family()==='雪鳥'?'裁切後的雪鳥原型':'原腔推定雪體']]:m==='snow'?(result&&!result.ok?[['#fc8524','倒扣'],['#eb4655','旋轉受阻'],['#9667de','薄壁'],['#9a791c','取出餘量']]:[['#175476','分模線']]):
     m==='cups'?[['#35b7bd',variant.series==='fit'?'半模 A、B 各一':'半模 ×2']]:frame.id==='007'?[['#eda836','中空卡口軸']]:
     [['#226789','握臂 ×2'],...(result?.ok?[['#36babe',variant.series==='fit'?'半模 A、B 各一':'半模 ×2']]:[]),['#efa633','軸銷'],['#ff7056',frame.id==='015L'?'陡斜面卡':'防脫卡']];
+  if(quickFrame(frame.id)&&['all','explode','cut'].includes(m))labels.splice(1,0,['#526da3','滑軌座 ×2']);
   $('partLegend').innerHTML=labels.map(([c,l])=>'<span><i style="background:'+c+'"></i>'+l+'</span>').join('');
   $('shade').hidden=/-[AB]$/.test(quadKey)||!['snow','original'].includes(m);
   if(birdPair){$('partLegend').textContent='左 · 全身原版　右 · 等比放大修正版';$('metaHint').textContent='拖曳同步旋轉 · 滾輪同步縮放'}
@@ -193,6 +197,7 @@ function view(m){
   }
 }
 function schedule(delay=0){
+  finishQuick();$('quickTools').hidden=true;
   const turn=++serial;
   $('abLabels').hidden=true;$('quadLabels').hidden=true;
   controller?.abort();controller=new AbortController();
@@ -232,6 +237,8 @@ function schedule(delay=0){
       const desired=!data.ok&&data.models.snow?'snow':mode;
       view(document.querySelector('[data-mode="'+desired+'"]').disabled?(desired==='original'&&data.models.snow?'snow':'all'):desired);
       $('btnGuide').disabled=birdPair||!!quadKey||variant.series==='direct'&&mode==='original';hint();status();measurements();exportsPanel();
+      if(quickFrame(frame.id))showQuick();
+      if(frame.id==='023D')$('btnGuide').disabled=true;
       if(!data.ok)toast(data.errors[0]);
     }catch(e){if(turn===serial){result=null;fail(e.message)}}
   },delay);
@@ -240,25 +247,32 @@ const pieces={arm:'握臂',cupA:'半模 A · 卡側',cupB:'半模 B · 銷帽側
 const shapeCodes=['duck','bear','heart','bird','ultra-ball','poop'];
 let pending=null;
 function exportsPanel(){
+  const quick=['022Q','024D'].includes(frame.id);
   const fit=variant.series==='fit',stock=variant.key==='015L',study=!pages&&frame.id==='004';
   const choices=!result||birdPair?[]:study&&!result.ok?['fixture']:variant.export;
   if(!choices.includes(downloadKind))downloadKind=choices[0];
   $('exportTitle').textContent=$('metaTitle').textContent;
-  $('exportState').textContent=!result?'尚未就緒':pages&&!choices.length?'僅供預覽':birdPair?'比較中':stock?'首印推薦':fit?'研究試印':study?'僅供研究':'僅供預覽';
+  $('exportState').textContent=!result?'尚未就緒':pages&&!choices.length?'僅供預覽':birdPair?'比較中':quick?'快拆試印':stock?'首印推薦':fit?'研究試印':study?'僅供研究':'僅供預覽';
   const details={travel8:'標準六件，另附備用軸銷、防脫卡各一',
     standard6:'握臂兩支、A／B 半模各一、軸銷與卡各一',
     fixture:'握臂兩支、軸銷與卡各一，不含模具',
     molds:family()+' · A、B 半模各一，不含握臂及扣件',
     kit:'004 握臂、扣件與本次生成的成對半模'};
+  if(quick)Object.assign(details,{both:'六件夾具、圓球與愛心各兩片、另備座銷卡各一，共 13 件',
+    fitted:'六件夾具與'+family()+'專用半模兩片，不含備品',fixture:'握臂與滑軌座各兩件、軸銷與防脫卡各一',
+    molds:family()+'兩片，僅適用 '+frame.id,spares:'備用滑軌座、軸銷、防脫卡各一'});
   if(study){details.fixture='004 握臂與對應扣件，不含半模';details.molds='004 生成的兩片半模'}
   $('kits').replaceChildren(...choices.map(k=>{
     const b=card('kit-card','<h4>'+groupName[k]+(k==='travel8'?badge('含備品'):'')+'</h4><p></p>',k===downloadKind,()=>{downloadKind=k;exportsPanel()});
     b.querySelector('p').textContent=details[k];
     b.dataset.kit=k;return b;
   }));
-  $('exportInfo').classList.toggle('trial',fit);
+  $('exportInfo').classList.toggle('trial',fit||quick);
   $('exportInfo').textContent=!result?'請先完成模型載入或參數檢查。':birdPair?'請回模具圖庫選擇「019 · 015L 適配」再下載修正版。':
     pages&&!choices.length?'此版本只供預覽，請選有下載標示的 015L 版本。':
+    frame.id==='023D'?'倒鉤在旋轉模型中碰窗，保留原版比較。請選 024D 快拆首印套件。':
+    quick&&result.sameCup?'024D 專用。私人書籤或開啟碼可解鎖愛心與雙模 13 件包。未實印，回扣後請輕拉確認。':
+    quick?'僅限 '+frame.id+'。先印球模，回扣後輕拉確認。愛心初開可能黏雪，低溫彈性與手套操作待驗。':
     fit?'外觀核准 · 工程待驗。零件開合未見碰撞，初開單側雪體最大交疊 '+variant.blocked+' mm³，可能卡雪或損傷細節。遇阻請停止。未實印。':
     stock?'首次完整列印推薦候選，尚未實印。標準套約 106.37 g，旅行套約 115.37 g。兩套都只安裝六件。':
     study?(result.ok?'名義幾何檢查通過，僅供 004 研究。':'模型未通過檢查，只能取得 004 研究夾具。'):
@@ -266,9 +280,9 @@ function exportsPanel(){
   const busy=pending===result&&!!result;
   $('download').disabled=!choices.length||busy;
   $('download').textContent=busy?'檔案校驗中…':!choices.length?'未開放匯出':study?'匯出研究用 STL':(fit?'下載研究試印':'下載')+' · '+groupName[downloadKind]+' ZIP';
-  $('singleParts').hidden=!(choices.length&&(stock||fit));
+  $('singleParts').hidden=!(choices.length&&(stock||fit||quick));
   $('partButtons').replaceChildren();
-  if(!$('singleParts').hidden)for(const [id,name] of Object.entries(pieces)){
+  if(!$('singleParts').hidden)for(const [id,name] of Object.entries(quick?{arm:'握臂',shoe:'快拆座',pivot:'軸銷',clip:'防脫卡',...(family()==='圓球'?{ball:'球模 · 單片'}:{heartA:'愛心 A · 一點',heartB:'愛心 B · 兩點'})}:pieces)){
     const b=document.createElement('button');
     b.dataset.part=id;b.textContent=name;b.disabled=busy;
     b.onclick=()=>download(id);$('partButtons').append(b);
@@ -278,7 +292,7 @@ async function download(part=null){
   const active=result,group=downloadKind,id=frame.id,v=variant;
   if(!active||active===pending||birdPair||!v.export.includes(group))return;
   const trial=v.series==='fit';
-  const label=trial?'019-'+shapeCodes[v.trial]+'-research':id==='004'?'research':'ball';
+  const label=quickFrame(id)?(part||['molds','fitted'].includes(group)?v.shape==='圓球'?'ball':'heart':'kit'):trial?'019-'+shapeCodes[v.trial]+'-research':id==='004'?'research':'ball';
   pending=active;exportsPanel();
   try{
     const blob=await fetchDownload(part,group,id,v,active);
@@ -300,7 +314,13 @@ function guide(){
   const note=document.createElement('p');root.append(note);
   note.textContent=variant.series==='fit'?'019 研究試印，工程待驗。禁止混用原配球模。A 在防脫卡端，B 在銷帽端，對齊凸榫後順穿四孔。開合遇阻請停止，勿硬扳。':variant.key==='015L'?'首次列印候選。旅行套備銷與備卡各一，僅安裝六件。銷須順穿四孔，推卡後輕拉，換模在平面或袋內操作。':
     (variant.series==='direct'?'018 旋轉時會碰到雪體，禁止當作列印套件。':'僅供研究，未放行列印。')+(variant.series?'圖解沿用 '+frame.id+' 球形夾具，造型請以目前 3D 預覽為準。':'')+frame.con+'。';
-  if(!pages&&k==='004'){
+  if(k==='022Q'||k==='024D'){
+    note.textContent='試印候選 · PETG 0.20 mm，支撐關閉。握臂凸榫朝上、滑軌座尾片朝上、模口朝上，4 牆 22% Gyroid。銷帽朝下、卡雙紋朝上，6 牆 100%。請留意 11.8 mm 尾橋及 5 mm 背槽。';
+    if(k==='024D')note.textContent='短滑快拆 · PETG 0.20 mm，支撐關閉。握臂凸榫朝上、座外平面貼床、模口朝上，4 牆 22% Gyroid。銷帽朝下、卡雙紋朝上，6 牆 100%。注意座窗約 6 mm 及背槽短橋。';
+    for(const [key,title] of [[k,'初次組裝'],[k.slice(0,3)+'-swap','日常快拆']]){
+      const img=new Image();img.alt=title;img.src=pages?imageSource(key===k?variant.guide:variant.swapGuide):'/guide/'+key;root.append(img);
+    }
+  }else if(!pages&&k==='004'){
     if(!result.ok){note.textContent+='模具未完成，請先修正幾何。'}
     else{
       const doc=document.createElement('iframe');doc.setAttribute('sandbox','');doc.srcdoc=result.guide;doc.title='004 組裝指南';root.append(doc);
@@ -345,8 +365,112 @@ async function init(){
     function tick(t){angle(half*(1-Math.cos((t-start)/820)));anim=requestAnimationFrame(tick)}
     anim=requestAnimationFrame(tick);
   };
-  choose('015L');
+  choose(pages&&new URLSearchParams(location.search).get('frame')==='024D'&&byKey('024D')?'024D':'015L');
   if(pages)startGallery();
+}
+let quickRun=0,quickView='',quickMode;
+function finishQuick(){
+  if(!quickView)return;
+  cancelAnimationFrame(quickRun);quickView='';
+  $('abLabels').hidden=true;$('quickMotion').hidden=true;
+  $('quickCompare').textContent='等比例比較';$('quickSwap').textContent='換模動畫';
+  if(!result)return;
+  viewer.load(result.models,frame.id,null,false,result.plane);
+  view(quickMode);angle(+$('rngAngle').value);status();
+}
+function showQuick(){
+  const m=result.metrics,id=frame.id;
+  $('quickTitle').textContent=id==='024D'?'短滑快拆 · 首印推薦':id==='023D'?'短滑原型 · 僅比較':'長軌快拆 · 試印';
+  $('quickSwap').hidden=id==='023D';
+  $('compareTarget').replaceChildren(...['024D','022Q','023D','015L']
+    .filter(k=>k!==id&&byId(k)&&(k!=='023D'||family()==='圓球'))
+    .map(k=>new Option(k+' · '+byId(k).name,k)));
+  if(id==='022Q')$('compareTarget').value='015L';
+  const describe=()=>{
+    const k=$('compareTarget').value,o=byId(k).metrics;
+    $('quickOld').textContent=k+' · 球模 '+o.qty+' 件，同法估 '+(k==='015L'?96.17:o.grams)+' g，'+o.box_mm.map(n=>+n.toFixed(1)).join(' × ')+' mm。';
+  };
+  $('compareTarget').onchange=()=>{finishQuick();describe()};
+  describe();
+  $('quickTools').hidden=false;
+  document.querySelector('.panel-scroll').scrollTop=0;
+  $('quickInfo').textContent=id+' · '+family()+'  '+m.qty+' 件，估 '+m.grams+' g，閉合 '+m.box_mm.join(' × ')+' mm。夾具 '+m.fixture_g+' g，雙模 '+m.molds_g+' g。';
+  $('quickRisk').textContent=id==='023D'?'解鎖時倒鉤可能碰到窗側。僅供檢視，不提供列印套件。':(id==='024D'?'滑 8.5 mm，半插也可能被托住。回扣後務必輕拉確認。':'長軌免退銷。')+(m.peak?'愛心初開局部交疊 '+m.peak+' mm³，可能黏雪。':'滑軌結冰請先解凍。');
+}
+function quickStart(kind){
+  const same=quickView===kind;
+  finishQuick();
+  if(same||!result)return false;
+  quickMode=mode;view('all');quickView=kind;
+  return true;
+}
+async function quickCompare(){
+  if(!quickStart('compare'))return;
+  const active=result;
+  try{
+    const ref=$('compareTarget').value;
+    const key=family()==='圓球'?ref:({'015L':'fit-2','022Q':'022-heart','024D':'024-heart'})[ref];
+    const other=await loadComparison(ref,key);
+    if(result!==active||quickView!=='compare'||ref!==$('compareTarget').value)return;
+    viewer.load(result.models,frame.id,[other.models,result.models]);
+    $('abLabels').hidden=false;
+    $('abLabels').firstElementChild.textContent=ref+' · '+family();
+    $('abLabels').lastElementChild.textContent=frame.id+' · '+family();
+    $('quickCompare').textContent='結束比較';
+    $('metaHint').textContent='同步旋轉與開合 · 共用比例尺';
+  }catch(e){if(result===active){finishQuick();toast(e.message)}}
+}
+function quickSwap(){
+  if(!result?.inspection||!quickStart('swap'))return;
+  stop();$('motionBar').hidden=true;
+  $('quickMotion').hidden=false;$('quickSwap').textContent='離開動畫';$('swapToggle').textContent='暫停';
+  $('partLegend').textContent='縱剖放大 · 橘色彈片與紫色座一體列印';
+  $('metaHint').textContent=result.sameCup?'圓球拆裝示範':'示範替換，不變更匯出選擇';
+  viewer.load(result.inspection,frame.id);
+  let start=performance.now();
+  function update(t){
+    const side=t<.5?1:-1,u=Math.min(1,t*2-(side<0?1:0));
+    const ramp=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+    const pull=ramp((u-.04)/.14)-ramp((u-.8)/.14);
+    const distance=55*(ramp((u-.18)/.29)-ramp((u-.53)/.27));
+    const short=frame.id==='024D';
+    const phase=Math.min(u,1-u);
+    const rise=8.5*ramp((phase-.18)/.10)+43.5*ramp((phase-.36)/.12);
+    const lift=6*ramp((phase-.28)/.08);
+    viewer.swap({side,replace:u>=.5,pull,distance,rise,lift});
+    $('swapTime').value=Math.round(t*1000);
+    const action=short?(u<.18?'推到底，向外推寬片':u<.28?'沿銷滑出 8.5 mm':u<.50?'向夾口內提離，再拿開':u<.72?'四耳對準，按住落入':u<.82?'貼緊背板滑到底':'放手回扣，輕拉確認'):u<.18?'向外扳開橘色尾片':u<.5?'托住半模，沿軌滑出':u<.8?'對準寬窄邊，推到底':'放手回扣，輕拉確認';
+    $('swapStep').textContent=(side>0?'① 卡側 · ':'② 銷帽側 · ')+action;
+    $('metaTitle').textContent=(result.sameCup?'圓球 · 拆卸與裝回':family()+' → '+(family()==='圓球'?'愛心':'圓球'))+'　'+(side>0?'卡側':'銷帽側');
+  }
+  function tick(now){
+    const t=Math.min(1,(now-start)/14400);update(t);
+    if(t<1)quickRun=requestAnimationFrame(tick);
+    else {quickRun=0;$('swapToggle').textContent='重播';$('swapStep').textContent='示範完成，拖曳時間軸重看'}
+  }
+  function pause(){
+    cancelAnimationFrame(quickRun);quickRun=0;
+    $('swapToggle').textContent=+$('swapTime').value===1000?'重播':'繼續';
+  }
+  $('swapTime').oninput=e=>{pause();update(e.target.value/1000)};
+  $('swapToggle').onclick=()=>{
+    if(quickRun)return pause();
+    start=performance.now()-(+$('swapTime').value%1000)*14.4;
+    $('swapToggle').textContent='暫停';quickRun=requestAnimationFrame(tick);
+  };
+  update(0);quickRun=requestAnimationFrame(tick);
+}
+function setupQuickTools(){
+  document.querySelector('.panel-scroll').insertAdjacentHTML('afterbegin',`
+    <section id="quickTools" hidden>
+      <strong id="quickTitle">快拆旅行型</strong>
+      <label style="display:block;margin-top:6px">比較對象 <select id="compareTarget" style="max-width:73%" aria-label="比較對象"></select></label>
+      <div class="quickRow"><button class="btn-primary" id="quickSwap">換模動畫</button><button class="btn-ghost" id="quickCompare">等比例比較</button></div>
+      <div id="quickMotion" hidden><button class="btn-ghost" id="swapToggle">暫停</button> <strong id="swapStep"></strong><input type="range" id="swapTime" min="0" max="1000" aria-label="換模動畫進度"></div>
+      <p id="quickInfo"></p><p id="quickOld"></p><p id="quickRisk"></p>
+    </section>`);
+  $('quickSwap').onclick=quickSwap;
+  $('quickCompare').onclick=quickCompare;
 }
 // The shared workbench calls these edition-specific data adapters.
 const pages=true;
@@ -354,19 +478,37 @@ const offline=()=>location.protocol==='file:';
 const bootError=' 請重新整理並確認網站資源完整。';
 const thumbnail=(name,v)=>imageSource((name==='圓球'?byKey('015L'):v).thumb);
 const guideUrl=v=>imageSource(v.guide);
-function reflectInputs(){}
+function reflectInputs(){
+  if($('seriesSwitch'))pressed('#seriesSwitch button',b=>b.dataset.series===frame.id);
+}
+async function loadComparison(id,key){
+  const v=byKey(key);
+  if(!v?.frames.includes(id))throw Error('沒有相容的比較版本。');
+  return JSON.parse(new TextDecoder().decode(await checkedAsset(v.model)));
+}
 function measurements(){}
 function studyPanel(){}
 function reviewPanel(){
   const v=variant,eligible=v.export.length>0;
   const issue=v.blocked!=null?'初開單側雪體最大交疊 '+v.blocked+' mm³，可能卡雪。':'';
-  $('pairInfo').textContent=frame.id+' · '+(eligible?(v.key==='015L'?'首次完整列印推薦候選':'研究試印 · 工程待驗'):'僅供預覽')+
+  $('pairInfo').textContent=frame.id+' · '+(eligible?(frame.id==='024D'?'快拆首次實印推薦 · 滑軌 8.5 mm，單臂張開約 24°。先推到底卸力，外推尾片再滑出。偏載可能留雪邊，低溫回彈、保持力及手感待驗':v.key==='015L'?'輕量簡化型 · 首印候選':'研究試印 · 工程待驗'):'僅供預覽')+
     '。'+issue+(eligible?'尚未實印。請至「匯出」選擇套件或單件。':'此配對不提供 STL。');
 }
 async function openCatalogue(){
   const r=await fetch('./catalog.json',{cache:'no-cache'});
   if(!r.ok)throw Error('找不到模型清冊。');
   db=await r.json();
+  setupQuickTools();
+  if(byKey('024D')){
+    const row=document.createElement('div');
+    row.id='seriesSwitch';row.className='quickRow';
+    for(const [id,name] of [['024D','024D 快拆首印'],['015L','015L 輕量簡化']]){
+      const b=document.createElement('button');b.className='btn-ghost';b.textContent=name;b.dataset.series=id;
+      b.onclick=()=>choose(family()==='愛心'&&byKey('024-heart')?(id==='024D'?'024-heart':'fit-2'):id,'all');
+      row.append(b);
+    }
+    $('step-2').prepend(row);
+  }
   await setupLibrary();
   await setupAccess();
 }
@@ -398,12 +540,21 @@ async function loadSelection(signal){
     v.guide.localImage=URL.createObjectURL(new Blob([guide],{type:'image/png'}));
   }
   const data=JSON.parse(new TextDecoder().decode(bytes));
+  if(v.key==='024D'){
+    const s=data.inspection;
+    if(v.changeAsset){
+      Object.assign(s,JSON.parse(new TextDecoder().decode(await checkedAsset(v.changeAsset,signal))));
+    }else{
+      data.sameCup=true;s.then0=s.now0;s.then1=s.now1;
+    }
+  }
   data.previewHash=v.model.sha256;
   return {data,comparison:null};
 }
 async function fetchDownload(part,group,id,v,active){
-  if(id!=='015L'||!v.frames.includes(id)||!v.export.includes(group)||active.previewHash!==v.model.sha256||
-     (part&&!Object.hasOwn(pieces,part)))throw Error('版本或夾具不符，無法下載。');
+  const parts=id==='024D'?['arm','shoe','pivot','clip',...(v.key==='024D'?['ball']:['heartA','heartB'])]:Object.keys(pieces);
+  if(!['015L','024D'].includes(id)||!v.frames.includes(id)||byKey(v.key)!==v||!v.export.includes(group)||
+     active.previewHash!==v.model.sha256||(part&&!parts.includes(part)))throw Error('版本或夾具不符，無法下載。');
   const data=await checkedAsset(v.downloads?.[part||group]);
   return new Blob([data],{type:part?'model/stl':'application/zip'});
 }
@@ -516,6 +667,8 @@ async function setupLibrary(){
     choose('015L','all');
   };
   try{
+    // An explicit bookmark or a remembered unlock key also opens 024D. Keep the 015L backup on disk.
+    if(db.access?.shortSlide&&(launchCode||await rememberLibrary('get',null,'key')))return;
     const saved=await rememberLibrary('get');
     if(saved){
       await mountLibrary(saved);
@@ -543,13 +696,13 @@ function appendPersonalShapes(tiles){
     const tile=card('mold-tile access-tile',
       '<span aria-hidden="true">'+marks[i]+'</span><strong>'+name+'</strong><small>私人書籤</small>',
       false,()=>{
-        requestedShape='fit-'+i;
+        requestedShape=frame.id==='024D'&&i===2?'024-heart':'fit-'+i;
         $('entryForm').hidden=false;
         $('entryHint').textContent='開啟'+name+'及其他五款，請使用私人書籤或輸入開啟碼。';
         $('entryCode').focus();
       });
     tile.dataset.shape=name;
-    tile.title='開啟 '+name+' · 015L';
+    tile.title='開啟 '+name+(i===2?' · 024D / 015L':' · 015L');
     tiles.push(tile);
   }
 }
@@ -583,13 +736,23 @@ async function reveal(key){
     v.thumb.localImage='data:image/png;base64,'+v.icon;
     delete v.icon;
   }
+  if(db.access.shortSlide){
+    const add=JSON.parse(new TextDecoder().decode(await unseal(db.access.shortSlide,key)));
+    const ball=byKey('024D');
+    if(!ball||add.heart.key!=='024-heart'||add.heart.frames.join()!=='024D'||add.heart.shape!=='愛心')throw Error('圖庫版本不符');
+    add.heart.thumb=variants[2].thumb;
+    variants.push(add.heart);
+    ball.changeAsset=add.change;
+    ball.export.unshift('both');
+    ball.downloads.both=add.heart.downloads.both;
+  }
   unlockKey=key;
   db.variants.push(...variants);
   $('localBackup').hidden=true;
   $('entryForm').hidden=$('entryAsk').hidden=true;
   $('entryLock').hidden=$('entryRemember').hidden=false;
   $('entryTitle').textContent='七款造型已開啟';
-  $('entryHint').textContent='沿用 015L，換造型只需列印一對半模。';
+  $('entryHint').textContent='024D 支援圓球與愛心，015L 支援全部七款。兩款半模不互換。';
 }
 async function setupAccess(){
   const backup=$('localBackup');
@@ -614,7 +777,7 @@ async function setupAccess(){
     input.value='';$('entryGo').disabled=true;backup.inert=true;
     try{
       await reveal(await importAccess(value));
-      choose(requestedShape||'fit-0','snow');
+      choose(requestedShape||(frame.id==='024D'?'024D':'fit-0'),requestedShape?'snow':'all');
       requestedShape=null;
     }catch{hint.textContent='無法開啟，請檢查開啟碼和網路。圓球與離線備援仍可使用。'}
     finally{$('entryGo').disabled=false;backup.inert=false}

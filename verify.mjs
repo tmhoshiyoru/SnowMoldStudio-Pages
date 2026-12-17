@@ -39,6 +39,18 @@ for(const v of db.variants){
   assert(data.models.cup0&&data.models.cup1&&data.models.snow||v.key==='007');
   if(v.thumb)check(v.thumb,'images','png');
   if(!v.export.length){assert(!v.downloads&&!v.guide);continue}
+  if(v.key==='024D'){
+    assert.equal(v.frames[0],'024D');
+    assert.deepEqual(Object.keys(data.inspection).sort(),['gate','now0','now1','shoe']);
+    assert.deepEqual(Object.keys(data.models).sort(),['arm0','arm1','clip','cup0','cup0Cut','cup1','cup1Cut','pivot','shoe0','shoe1','snow']);
+    check(v.guide,'images','png');check(v.swapGuide,'images','png');
+    const parts=['arm','ball','clip','pivot','shoe'],groups=['fitted','fixture','molds','spares'];
+    assert.deepEqual([...v.export].sort(),groups);
+    assert.deepEqual(Object.keys(v.downloads).sort(),[...groups,...parts].sort());
+    for(const k of parts)check(v.downloads[k],'parts','stl');
+    for(const k of groups)check(v.downloads[k],'kits','zip');
+    continue;
+  }
   assert(v.frames[0]==='015L'&&/^(015L|fit-[0-5])$/.test(v.key));
   check(v.guide,'images','png');
   const groups=['fixture','molds','standard6','travel8'],parts=['arm','cupA','cupB','pivot','clip'];
@@ -48,9 +60,10 @@ for(const v of db.variants){
   for(const id of parts)check(v.downloads[id],'parts','stl');
 }
 if(db.access){
-  assert.deepEqual([...seen].sort(),['001','004','005','007','008A','009B','011S','011T','012S','012T','013L','015L']);
+  assert.deepEqual([...seen].sort(),['001','004','005','007','008A','009B','011S','011T','012S','012T','013L','015L',...(db.access.shortSlide?['024D']:[])]);
   const {index,files}=db.access;
-  assert(files.includes(index)&&new Set(files).size===files.length&&files.length===52);
+  assert(files.includes(index)&&new Set(files).size===files.length&&files.length===(db.access.shortSlide?60:52));
+  if(db.access.shortSlide)assert(files.includes(db.access.shortSlide));
   const ivs=new Set();
   for(const h of files){
     assert(/^[a-f0-9]{64}$/.test(h));
