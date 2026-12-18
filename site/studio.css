@@ -37,7 +37,25 @@ button{cursor:pointer;border:0;background:transparent;border-radius:12px;transit
 
 /* 左側：方案 A 三步導引架構 ＋ 方案 B 柔和卡片 */
 .sidebar{background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column;height:100%;overflow:hidden}
-.step-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--surface-soft)}
+.panel-scroll.center28 #quickTools,.step-tabs .step-tab .num{display:none}
+#step-0{color:var(--muted);font-size:13px}
+#step-0 button{font-size:13px}
+#findModel,#step-0 select{min-width:0;padding:9px 10px;border:1px solid var(--line);border-radius:11px;background:white;color:var(--ink);font:inherit}
+#findModel{width:100%;padding:12px;background:var(--surface-soft);font-size:16px}
+#filters28{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+#filters28 button{border-radius:18px;background:var(--bg);color:var(--muted);padding:6px 10px}
+#filters28 button[aria-pressed=true]{background:var(--brand);color:white}
+.row28{display:flex;align-items:center;gap:7px;justify-content:space-between;flex-wrap:wrap}
+.row28 select{flex:1}
+.search28 .row28{margin:8px 0}
+.search28 .row28 button{color:var(--brand);padding:4px}
+#hits28 article{border:1px solid var(--line);border-radius:15px;padding:13px 14px;margin-bottom:10px;background:var(--surface)}
+#hits28 article.selected{border-color:#68b2c7;background:linear-gradient(125deg,#edf9fc,#f9fcff)}
+#hits28 .name28{text-align:left;color:var(--brand-hover);font-weight:700;font-size:15px;display:block;width:100%;padding:0}
+#hits28 p{white-space:pre-line;line-height:1.65;margin:6px 0 10px}
+#hits28 .btn-primary{justify-content:center;border-radius:10px}
+#compat28{color:var(--warn)}
+.step-tabs{display:grid;grid-template-columns:1.4fr .8fr 1.2fr .8fr;gap:6px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--surface-soft)}
 .step-tab{padding:8px 6px;font-size:13px;font-weight:600;color:var(--muted);border-radius:11px;display:flex;align-items:center;justify-content:center;gap:6px}
 .step-tab .num{width:20px;height:20px;border-radius:7px;background:#e5eff5;color:var(--muted);font-size:11px;display:grid;place-items:center}
 .step-tab.active{background:#fff;color:var(--brand);box-shadow:0 3px 10px rgba(28,49,68,.07)}
@@ -296,6 +314,11 @@ details{margin:12px 0}summary{cursor:pointer;font-weight:600;color:var(--brand)}
 .quickRow{display:flex;gap:8px;margin:10px 0}
 .quickRow button{flex:1;justify-content:center;padding:8px 5px}
 #quickMotion input{display:block;width:100%;margin:9px 0;accent-color:#138998}
+#tools26 .quickRow{margin:8px 0;gap:5px}
+#tools26 .btn-ghost{font-size:13px;border:1px solid #c8dfeb;background:#fff;color:#245673}
+#tools26 [data-size].active{background:#166c87;color:white;border-color:#166c87}
+#tools26 .btn-ghost:hover{box-shadow:0 1px 4px #366f8738}
+#tools26 #service26{color:#925419}
 
 .personal{margin:0 0 14px;padding:10px 13px;border-radius:14px;background:var(--brand-soft);font-size:12px;line-height:1.6;color:var(--ink)}
 .personal div,.personal label{display:flex;align-items:center;gap:6px}

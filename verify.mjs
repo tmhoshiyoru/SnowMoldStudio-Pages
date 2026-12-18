@@ -36,16 +36,29 @@ for(const v of db.variants){
   check(v.model,'models','json');
   const data=read('site/'+v.model.path);
   assert(data.ok&&!('birdPair' in data)&&!('original' in data.models)&&!('raw' in data.models));
-  assert(data.models.cup0&&data.models.cup1&&data.models.snow||v.key==='007');
+  assert(data.models.cup0&&data.models.cup1&&data.models.snow||v.key==='007'||v.key==='027K'&&data.models.pivot&&data.models.clip&&data.loose);
   if(v.thumb)check(v.thumb,'images','png');
   if(!v.export.length){assert(!v.downloads&&!v.guide);continue}
-  if(v.key==='024D'){
-    assert.equal(v.frames[0],'024D');
+  if(v.key==='027K'){
+    assert.deepEqual(v.export,['test']);
+    assert.deepEqual(Object.keys(v.downloads).sort(),['cap_loose','cap_nominal','pin','test']);
+    check(v.guide,'images','png');check(v.downloads.test,'kits','zip');
+    for(const id of ['pin','cap_nominal','cap_loose'])check(v.downloads[id],'parts','stl');
+    continue;
+  }
+  if(v.key==='024D'||/^026[SML]$/.test(v.key)){
+    assert.equal(v.frames[0],v.key);
+    if(v.key!=='024D'){
+      check(v.lockGuide,'images','png');check(v.scaleGuide,'images','png');
+      assert(data.assembly);
+    }
+    if(['024D','026S'].includes(v.key))
     assert.deepEqual(Object.keys(data.inspection).sort(),['gate','now0','now1','shoe']);
     assert.deepEqual(Object.keys(data.models).sort(),['arm0','arm1','clip','cup0','cup0Cut','cup1','cup1Cut','pivot','shoe0','shoe1','snow']);
     check(v.guide,'images','png');check(v.swapGuide,'images','png');
     const parts=['arm','ball','clip','pivot','shoe'],groups=['fitted','fixture','molds','spares'];
-    assert.deepEqual([...v.export].sort(),groups);
+    if(v.key!=='024D')groups.push('reuse','upgrade');
+    assert.deepEqual([...v.export].sort(),groups.sort());
     assert.deepEqual(Object.keys(v.downloads).sort(),[...groups,...parts].sort());
     for(const k of parts)check(v.downloads[k],'parts','stl');
     for(const k of groups)check(v.downloads[k],'kits','zip');
@@ -60,9 +73,9 @@ for(const v of db.variants){
   for(const id of parts)check(v.downloads[id],'parts','stl');
 }
 if(db.access){
-  assert.deepEqual([...seen].sort(),['001','004','005','007','008A','009B','011S','011T','012S','012T','013L','015L',...(db.access.shortSlide?['024D']:[])]);
+  assert.deepEqual([...seen].sort(),['001','004','005','007','008A','009B','011S','011T','012S','012T','013L','015L',...'024D 026L 026M 026S 027K'.split(' ')]);
   const {index,files}=db.access;
-  assert(files.includes(index)&&new Set(files).size===files.length&&files.length===(db.access.shortSlide?60:52));
+  assert(files.includes(index)&&new Set(files).size===files.length&&files.length===109&&files.includes(db.access.edition28));
   if(db.access.shortSlide)assert(files.includes(db.access.shortSlide));
   const ivs=new Set();
   for(const h of files){
@@ -87,4 +100,4 @@ for(const [p,h] of Object.entries(release.files)){
     if(p.endsWith('.js'))new vm.Script(s);
   }
 }
-console.log(JSON.stringify({files:actual.size,variants:seen.size,frames:frames.size,downloads:db.variants.filter(v=>v.export.length).length*9}));
+console.log(JSON.stringify({files:actual.size,variants:seen.size,frames:frames.size,downloads:db.variants.reduce((n,v)=>n+Object.keys(v.downloads||{}).length,0)}));

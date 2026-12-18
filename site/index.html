@@ -7,7 +7,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Snow Mold Studio · 雪球夾工作室</title>
-<link rel="stylesheet" href="studio.css?v=adea843ef49d">
+<link rel="stylesheet" href="studio.css?v=869b0815ea42">
 </head>
 <body>
 <header class="topbar">
@@ -21,11 +21,24 @@
 <div class="workspace">
  <aside class="sidebar">
   <nav class="step-tabs" aria-label="工作步驟">
+    <button class="step-tab" data-step="0">下載中心</button>
     <button class="step-tab active" data-step="1"><span class="num">1</span>夾具</button>
     <button class="step-tab" data-step="2"><span class="num">2</span>模具圖庫</button>
     <button class="step-tab" data-step="3"><span class="num">3</span>匯出</button>
   </nav>
   <div class="panel-scroll">
+   <section id="step-0" hidden>
+    <div class="search28">
+     <input type="search" id="findModel" placeholder="搜尋型號、尺寸、造型或零件…" aria-label="搜尋模型與套件">
+     <div id="filters28"></div>
+     <div class="row28"><select id="ownerFrame" aria-label="已持有夾具"><option value="">已持有夾具 · 不限</option>
+     <option>024D</option><option>026S</option><option>026M</option><option>026L</option><option>015L</option><option>022Q</option></select>
+     <label><input type="checkbox" id="showAll"> 顯示全部模型</label></div>
+     <div id="compat28"></div>
+     <div class="row28"><small id="count28" aria-live="polite"></small><button id="unlock28" hidden>私人圖庫</button><button id="clear28">清除篩選</button></div>
+    </div>
+    <div id="hits28"></div>
+   </section>
    <div id="step-1">
     <div class="section-title">選擇夾具架構<span id="count"></span></div>
     <div class="card-list" id="fixtureList"></div>
@@ -116,7 +129,8 @@
  <div class="modal-body" id="guideBody"></div>
 </dialog>
 <div id="toast" class="toast" role="status"></div>
-<script src="workbench.js?v=712ec94d2b1c"></script>
-<script src="app.js?v=92bed391f7a4"></script>
+<script src="workbench.js?v=63c3d2681a23"></script>
+
+<script src="app.js?v=651e284ecf4e"></script>
 </body>
 </html>

@@ -15,19 +15,25 @@ function createViewer(canvas){
     out vec3 surface;
     uniform vec2 release;
     uniform bool shortRail;
+    uniform vec4 gen; // local X,Y offsets, thumb distance, central key pinch
     uniform vec3 center, shift; uniform vec4 plane;
     uniform vec2 scale, pan, hinge, yaw, pitch;
     out vec3 p;out float seam;
     void main(){
       vec3 a=pos+shift;
+      if(gen.w>0.){
+        float k=clamp((pos.y+9.3)/14.1,0.,1.);
+        if(abs(pos.x)<3.45||pos.y>0.)
+          a.x-=sign(pos.x)*gen.w*(.5*k*k*(3.-k)+max(pos.y-4.8,0.)*1.5/14.1);
+      }
       float t=clamp((13.-pos.z)/26.35,0.,1.);
       if(shortRail && release.x>0.){
-        // Same sectional rotation and shortening as integrated.flex, thumb at X100.
-        float s=max(0.,pos.x-44.),u=min(56.,s),k=1.82*release.x/(32.5*32.5*135.5);
-        float theta=atan(3.*k*u*(112.-u)),off=pos.y-43.475;
-        float contraction=4.5*k*k*u*u*u*(4.*56.*56./3.-56.*u+u*u/5.);
+        // Same sectional rotation and shortening as the CAD beam model.
+        float len=gen.z,s=max(0.,pos.x-gen.x-44.),u=min(len,s),k=1.82*release.x/(32.5*32.5*(3.*len-32.5));
+        float theta=atan(3.*k*u*(2.*len-u)),off=pos.y-gen.y-43.475;
+        float contraction=4.5*k*k*u*u*u*(4.*len*len/3.-len*u+u*u/5.);
         a.x-=contraction+off*sin(theta)+(s-u)*(1.-cos(theta));
-        a.y+=k*u*u*(168.-u)+(s-u)*sin(theta)+off*(cos(theta)-1.);
+        a.y+=k*u*u*(3.*len-u)+(s-u)*sin(theta)+off*(cos(theta)-1.);
       }else a.y+=release.x*2.55*t*t*(108.-26.35*t)/81.65;
       a.yz*=release.y;
       vec3 v=vec3(a.x*hinge.x-a.y*hinge.y,a.x*hinge.y+a.y*hinge.x,a.z)-center;
@@ -57,7 +63,7 @@ function createViewer(canvas){
   gl.linkProgram(program);
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
   gl.useProgram(program);gl.enable(gl.DEPTH_TEST);
-  const uni=Object.fromEntries('shortRail release plane center shift scale pan hinge yaw pitch paint showLine'.split(' ').map(k=>[k,gl.getUniformLocation(program,k)]));
+  const uni=Object.fromEntries('gen shortRail release plane center shift scale pan hinge yaw pitch paint showLine'.split(' ').map(k=>[k,gl.getUniformLocation(program,k)]));
   const palette={shoe:[.32,.43,.66],gate:[1,.56,.16],now:[.22,.75,.77],then:[.22,.75,.77],arm:[.12,.40,.57],cup:[.22,.75,.77],pin:[1,.70,.26],clip:[1,.39,.27],snow:[.65,.84,.95],
     1:[1,.52,.14],2:[.94,.20,.31],4:[.6,.35,.89],8:[.61,.48,.12]};
   const rad=Math.PI/180,clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
@@ -132,8 +138,9 @@ function createViewer(canvas){
   function shift(o){
     if(mode!=='explode')return [0,0,0];
     const s=o.sign;
+    if(frame==='027K')return o.type==='clip'?[0,0,16]:[0,0,0];
     if(frame==='015L'||frame==='013L')return {arm:[0,0,s*12],cup:[0,0,s*34],pivot:[0,0,-47],clip:[0,-20,45]}[o.type];
-    if(['022Q','023D','024D'].includes(frame))return {arm:[0,0,s*12],shoe:[0,0,s*34],cup:[45,0,-s*43],pivot:[0,0,-55],clip:[0,-20,54]}[o.type]||[0,0,0];
+    if(['022Q','023D','024D','026M','026L','026S'].includes(frame))return {arm:[0,0,s*12],shoe:[0,0,s*34],cup:[45,0,-s*43],pivot:[0,0,-55],clip:[0,-20,54]}[o.type]||[0,0,0];
     const newer=/^01[12]/.test(frame);
     return {pivot:[0,0,-55],keeper:[0,0,65],washer:[0,0,32],axle:[0,0,60],arm:[0,0,s*16],
       cup:[newer?32:44,0,s*16],bolt:newer?[32,0,-26*s]:[0,46*s,16*s],
@@ -170,12 +177,17 @@ function createViewer(canvas){
     if(canvas.width!==Math.round(fullWidth*d)||canvas.height!==Math.round(canvas.clientHeight*d)){canvas.width=Math.round(fullWidth*d);canvas.height=Math.round(canvas.clientHeight*d)}
     gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     if(!box)return;
-    const shortRail=frame==='024D';
+    const second=frame.startsWith('026'),wide=second&&frame!=='026S',build=change?.build;
+    const shortRail=frame==='024D'||second;
     gl.uniform1i(uni.shortRail,shortRail);
-    if(change)box=shortRail?{center:[68,21,24*change.side],span:[116,116,116]}:{center:[60,21,-21*change.side],span:[123,123,123]};
+    if(build){
+      const u=Math.max(0,Math.min(1,(change.t-.32)/.07,(.71-change.t)/.08));
+      const f=u*u*(3-2*u),size=(wide?249:215)*(1-f)+46*f;
+      box={center:[(wide?31:17)*(1-f),-6*change.key*f,18*f],span:[size,size,size]};
+    }else if(change)box=wide?{center:[98,32,30*change.side],span:[155,155,155]}:shortRail?{center:[68,21,24*change.side],span:[116,116,116]}:{center:[60,21,-21*change.side],span:[123,123,123]};
     const [x,y,z]=box.span,full=['snow','original','cups'].includes(mode)||frame==='007';
     const size=full?Math.max(x,y,z):Math.max(x,y);
-    const margin=['022Q','023D','024D'].includes(frame)&&dual ? .82 : 1;
+    const margin=frame==='027K'?.76:['022Q','023D','024D','026M','026L','026S'].includes(frame)&&dual ? .82 : 1;
     const factor=(quad?Math.min(w-34,h-69)*.94/size:Math.min((w-66)*.88/size,(h-110)*.90/(full?size:Math.max(.79*x,y,z))))*cam.zoom*margin;
     gl.uniform3fv(uni.center,box.center);
     gl.uniform2f(uni.pan,2*cam.x/w,-2*cam.y/h);
@@ -184,11 +196,20 @@ function createViewer(canvas){
     gl.uniform1i(uni.showLine,mode==='snow'&&!quad);
     gl.enableVertexAttribArray(0);
     for(const o of models){
-      if(change){
+      if(build){
+        const s=o.sign;
+        if(o.type==='cup'&&change.t<.63)continue;
+        if(o.type==='clip'&&change.t<.32)continue;
+        o.shift=o.type==='cup'?[0,-s*change.lift,s*change.rise]:
+          o.type==='clip'?[0,-17*change.key,0]:o.type==='pivot'?[0,0,-48*change.pin]:
+          o.type==='arm'?[0,0,s*10*change.stack]:[0,0,29*change.stack];
+      }else if(change){
         if(['now','then'].includes(o.type)&&(o.sign!==change.side||change.replace!==(o.type==='then')))continue;
         o.shift=!o.sign?[0,0,0]:shortRail?[0,-change.lift,change.rise]:[0,0,-change.distance];
       }else if(!o.visible)continue;
-      gl.uniform2f(uni.release,change&&o.type==='gate'?change.pull:0,change?.side??1);
+      gl.uniform4f(uni.gen,wide?29:0,wide?17:0,second?61:56,build&&o.type==='clip'?1.055*change.pinch:0);
+      gl.uniform2f(uni.release,change&&o.type==='gate'?change.pull:0,
+        build?(['shoe','gate'].includes(o.type)?o.sign:1):change?.side??1);
       if(dual){
         const vw=Math.floor(canvas.width/2),vh=Math.floor(canvas.height/(quad?2:1));
         gl.viewport((o.side%2)*vw,quad&&o.side<2?vh:0,vw,vh);
@@ -196,7 +217,7 @@ function createViewer(canvas){
       if(o.normals&&smoothLight&&!detail){
         gl.enableVertexAttribArray(1);gl.bindBuffer(gl.ARRAY_BUFFER,o.normals);gl.vertexAttribPointer(1,3,gl.FLOAT,false,0,0);
       }else{gl.disableVertexAttribArray(1);gl.vertexAttrib3f(1,0,0,0)}
-      const a=change?0:angle*rad*o.sign;
+      const a=build?24*rad*o.sign:change?0:angle*rad*o.sign;
       gl.uniform2f(uni.hinge,Math.cos(a),Math.sin(a));gl.uniform3fv(uni.shift,o.shift);
       gl.bindBuffer(gl.ARRAY_BUFFER,o.buffer);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
       for(const g of o.groups){
@@ -264,7 +285,7 @@ function createViewer(canvas){
   function swap(state){
     if(!backup){
       backup={...goal};
-      Object.assign(cam,{yaw:-Math.PI/2-(frame==='024D' ? .19:.085),pitch:.065,x:0,y:0,zoom:1});Object.assign(goal,cam);
+      Object.assign(cam,state.build?{yaw:2.87,pitch:.91,x:0,y:0,zoom:1}:{yaw:-Math.PI/2-(frame==='024D'||frame.startsWith('026') ? .19:.085),pitch:.065,x:0,y:0,zoom:1});Object.assign(goal,cam);
     }
     change=state;schedule();
   }
